@@ -1,16 +1,14 @@
-import { CalendarDays, ChevronLeft, ChevronRight, CircleAlert, Clock3, LoaderCircle, Radio, Waves } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, CircleAlert, LoaderCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { ActivityLog } from './ActivityLog'
 import { DayError, loadDay } from './api'
 import { ForecastChart } from './ForecastChart'
 import { About, AlertDetails, Measurements, NeuralForecast } from './ForecastDetails'
 import { Playback, usePlayback } from './Playback'
-import { EXAMPLE_DATE, getFrame, hourLabel, shiftDate, variableList } from './simulation'
-import type { Day, Frame, Variable } from './simulation'
-
-const dateFormat = new Intl.DateTimeFormat('en-US', {
-  timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric',
-})
+import { SideNav } from './SideNav'
+import { EXAMPLE_DATE, getFrame, shiftDate } from './simulation'
+import type { Day, Variable } from './simulation'
+import { StatusPanel } from './StatusPanel'
 
 type DayRequest = { date: string }
 type Result = { request: DayRequest } & ({ day: Day } | { error: Error })
@@ -41,29 +39,21 @@ export function App() {
   }
 
   return (
-    <>
-      <header className="site-header">
-        <div className="shell header-inner">
-          <div className="brand">
-            <span className="brand-mark"><Radio size={22} aria-hidden="true" /></span>
-            <span className="brand-name">i4NS</span>
-            <span className="brand-project">Environmental Research</span>
-          </div>
-          <span className="prototype"><span /> Historical Simulation <span className="prototype-divider">/</span> Research Prototype</span>
-        </div>
-      </header>
-      <main className="shell dashboard">
+    <div className="app">
+      <a className="skip-link" href="#main">Skip to dashboard</a>
+      <SideNav ready={!!day} />
+      <main id="main" className="dashboard" tabIndex={-1}>
         <div className="intro">
           <div>
             <h1>Environmental Forecast Monitor</h1>
-            <p>Monitoring environmental conditions and evaluating short-term forecast updates.</p>
+            <p>See when conditions drift from the morning forecast, and what the update says.</p>
           </div>
           <div className="date-controls">
             <label htmlFor="historic-date">Historical date</label>
             <div className="date-row">
-              <button className="button icon-button" title="Previous day" aria-label="Previous day" disabled={!previousDate} onClick={() => previousDate && chooseDate(previousDate)}><ChevronLeft size={17} /></button>
+              <button className="button icon-button" title="Previous day" aria-label="Previous day" disabled={!previousDate} onClick={() => previousDate && chooseDate(previousDate)}><ChevronLeft size={18} aria-hidden="true" /></button>
               <input id="historic-date" type="date" value={date} onChange={event => chooseDate(event.target.value)} />
-              <button className="button icon-button" title="Next day" aria-label="Next day" disabled={!nextDate} onClick={() => nextDate && chooseDate(nextDate)}><ChevronRight size={17} /></button>
+              <button className="button icon-button" title="Next day" aria-label="Next day" disabled={!nextDate} onClick={() => nextDate && chooseDate(nextDate)}><ChevronRight size={18} aria-hidden="true" /></button>
               <button className="button demo-button" onClick={() => chooseDate(EXAMPLE_DATE)}>Demo day</button>
             </div>
           </div>
@@ -90,39 +80,11 @@ export function App() {
           <About />
         </>}
         <footer className="footer">
-          <span>i4NS · Innovation for National Security</span>
-          <span>NOAA NDBC · Station 44009</span>
+          <span>i4NS, Innovation for National Security</span>
+          <span>Data: NOAA National Data Buoy Center, station 44009</span>
         </footer>
       </main>
-    </>
-  )
-}
-
-function Summary({ day, frame }: { day: Day; frame: Frame }) {
-  const statusClass = frame.path ? 'update' : frame.flag || frame.status === 'Deviation observed' ? 'warning' : 'neutral'
-  const date = dateFormat.format(new Date(`${day.date}T12:00:00Z`))
-  const missing = frame.status === 'Observations unavailable'
-
-  return (
-    <section className="overview" aria-label="Simulation overview">
-      <div>
-        <span className="overview-icon"><Waves size={18} aria-hidden="true" /></span>
-        <div><span>Observation station</span><strong>NOAA Buoy {day.station}</strong><small>Off Delaware Bay</small></div>
-      </div>
-      <div>
-        <span className="overview-icon"><CalendarDays size={18} aria-hidden="true" /></span>
-        <div><span>Simulation date</span><strong>{date}</strong><small>{day.timezone}</small></div>
-      </div>
-      <div>
-        <span className="overview-icon"><Clock3 size={18} aria-hidden="true" /></span>
-        <div><span>Forecast status</span><strong className={`status-text ${statusClass}`}><i />{frame.status}</strong><small>
-          {frame.flag ? `${hourLabel(frame.flag.time)} ET · ${variableList(frame.flag.variables)}`
-            : missing ? 'No forecast comparison for this hour'
-            : frame.current.hour === day.hours.at(-1)?.hour ? 'No deviation confirmed today'
-            : 'No confirmed deviation yet'}
-        </small></div>
-      </div>
-    </section>
+    </div>
   )
 }
 
@@ -131,15 +93,19 @@ function Simulation({ day }: { day: Day }) {
   const [variable, setVariable] = useState<Variable>('wind')
   const frame = getFrame(day, playback.index)
   return <>
-    <Summary day={day} frame={frame} />
-    <Playback day={day} frame={frame} playback={playback} />
-    <AlertDetails day={day} frame={frame} />
+    <div className="top-grid">
+      <StatusPanel day={day} frame={frame} />
+      <div className="top-stack">
+        <Playback day={day} frame={frame} playback={playback} />
+        <AlertDetails day={day} frame={frame} />
+      </div>
+    </div>
     <Measurements day={day} frame={frame} variable={variable} onSelect={setVariable} />
     <div className="analysis-grid">
       <ForecastChart day={day} frame={frame} variable={variable} />
       <ActivityLog day={day} frame={frame} onSelect={playback.select} />
     </div>
-    <NeuralForecast day={day} frame={frame} />
+    <NeuralForecast day={day} frame={frame} variable={variable} />
     <About day={day} />
   </>
 }

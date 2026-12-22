@@ -51,13 +51,52 @@ export type Event = {
   kind: 'baseline' | 'observation' | 'deviation' | 'alert' | 'update'
   title: string
   detail: string
+  missing?: boolean
 }
+export type HourState = 'within' | 'outside' | 'missing' | 'ahead'
 
 export const hourLabel = (time: string) => time.slice(11, 16)
 export const targetLabel = (time: string, date: string) =>
   hourLabel(time) + (time.slice(0, 10) === date ? '' : ' +1d')
-export const variableList = (variables: Variable[]) =>
-  variables.map(variable => LABELS[variable]).join(', ')
+export function variableList(variables: Variable[]) {
+  const names = variables.map((variable, i) => i ? LABELS[variable].toLowerCase() : LABELS[variable])
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? ''
+}
+
+// A forecast minus its tolerance can fall outside what is physically possible.
+const LIMITS: Partial<Record<Variable, [number, number]>> = { wind: [0, Infinity], rh: [0, 100] }
+export function displayRange(variable: Variable, [lo, hi]: [number, number]): [number, number] {
+  const [min, max] = LIMITS[variable] ?? [-Infinity, Infinity]
+  return [Math.max(min, Math.min(max, lo)), Math.max(min, Math.min(max, hi))]
+}
+
+export function displayValue(variable: Variable, value: number | null | undefined) {
+  if (value == null) return null
+  const [min, max] = LIMITS[variable] ?? [-Infinity, Infinity]
+  return Math.max(min, Math.min(max, value))
+}
+
+export const missingVariables = (row: Hour) =>
+  VARIABLES.filter(variable => row.vars[variable].actual === null)
+
+export function hourStates(day: Day, frame: Frame): HourState[] {
+  return day.hours.map((row, index) => {
+    if (index >= frame.elapsed.length) return 'ahead'
+    if (VARIABLES.some(variable => row.vars[variable].in_bounds === false)) return 'outside'
+    return missingVariables(row).length ? 'missing' : 'within'
+  })
+}
+
+/** The reading furthest from the morning forecast for its tolerance. Variables behind an alert come first. */
+export function largestMiss(day: Day, row: Hour, alerted: Variable[] = []) {
+  return VARIABLES.flatMap(variable => {
+    const { actual, forecast, in_bounds } = row.vars[variable]
+    if (actual === null || forecast === null || in_bounds !== false) return []
+    const difference = actual - forecast
+    return [{ variable, difference, ratio: Math.abs(difference) / day.bounds_rule.half_width[variable] }]
+  }).sort((a, b) =>
+    Number(alerted.includes(b.variable)) - Number(alerted.includes(a.variable)) || b.ratio - a.ratio)[0]
+}
 
 const numberFormat = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 1,
@@ -106,21 +145,31 @@ export function getFrame(day: Day, index: number) {
 
 export type Frame = ReturnType<typeof getFrame>
 
-export function buildChartRows(day: Day, frame: Frame, variable: Variable) {
+export function buildChartRows(day: Day, frame: Frame, variable: Variable, errors: number[] = []) {
   const baseline = new Map(day.hours.map(row => [row.hour, row.vars[variable]]))
   const observed = new Map(frame.elapsed.map(row => [row.hour, row.vars[variable].actual]))
   const path = frame.path
   const predictions = new Map(path?.hours.map((hour, index) =>
-    [hour, path.vars[variable][index]] as const))
+    [hour, displayValue(variable, path.vars[variable][index])] as const))
+  const ranges = new Map<string, [number, number]>()
+  path?.hours.forEach((hour, lead) => {
+    const value = path.vars[variable][lead]
+    if (value != null && errors[lead] != null)
+      ranges.set(hour, displayRange(variable, [value - errors[lead], value + errors[lead]]))
+  })
+  // Open the range from the reading the update started from.
+  const start = path && observed.get(path.origin)
+  if (path && ranges.size && start != null) ranges.set(path.origin, [start, start])
   const times = [...new Set([...baseline.keys(), ...predictions.keys()])].sort()
   return times.map(time => {
     const row = baseline.get(time)
     return {
       time,
       baseline: row?.forecast ?? null,
-      band: row?.lo != null && row.hi != null ? [row.lo, row.hi] : null,
+      band: row?.lo != null && row.hi != null ? displayRange(variable, [row.lo, row.hi]) : null,
       actual: observed.get(time) ?? null,
       update: predictions.get(time) ?? null,
+      range: ranges.get(time) ?? null,
     }
   })
 }
@@ -129,30 +178,33 @@ export function buildEvents(day: Day, frame: Frame): Event[] {
   const first = frame.elapsed[0].hour
   const last = day.hours[day.hours.length - 1].hour
   const events: Event[] = [{
-    index: 0, time: first, kind: 'baseline', title: 'Baseline forecast issued',
-    detail: `Stand-in forecast for ${hourLabel(first)}–${hourLabel(last)}.`,
+    index: 0, time: first, kind: 'baseline', title: 'Morning forecast issued',
+    detail: `Covers ${hourLabel(first)} to ${hourLabel(last)}.`,
   }]
   const paths = new Map(frame.paths.map(path => [path.origin, path]))
   frame.elapsed.forEach((row, index) => {
     const time = row.hour
-    const count = VARIABLES.filter(variable => row.vars[variable].actual !== null).length
-    if (count) events.push({
-      index, time, kind: 'observation', title: 'Buoy observation received',
-      detail: `${count} of ${VARIABLES.length} variables reported.`,
+    const missing = missingVariables(row)
+    const count = VARIABLES.length - missing.length
+    events.push({
+      index, time, kind: 'observation', missing: missing.length > 0,
+      title: !count ? 'No readings received' : missing.length ? 'Some readings missing' : 'Buoy readings received',
+      detail: !count ? 'Nothing arrived from the buoy this hour.'
+        : missing.length ? `${variableList(missing)} did not arrive.` : `All ${count} variables reported.`,
     })
     const misses = VARIABLES.filter(variable => row.vars[variable].in_bounds === false)
     if (misses.length) events.push({
-      index, time, kind: 'deviation', title: 'Deviation observed',
+      index, time, kind: 'deviation', title: 'Reading outside bounds',
       detail: variableList(misses),
     })
     if (frame.flag?.time === time) events.push({
-      index, time, kind: 'alert', title: 'Deviation confirmed',
+      index, time, kind: 'alert', title: 'Alert: forecast deviation confirmed',
       detail: variableList(frame.flag.variables),
     })
     const path = paths.get(time)
     if (path) events.push({
-      index, time, kind: 'update', title: 'Neural forecast issued',
-      detail: `Targets ${targetLabel(path.hours[0], day.date)}–${targetLabel(path.hours[path.hours.length - 1], day.date)}.`,
+      index, time, kind: 'update', title: 'Forecast updated',
+      detail: `Covers ${targetLabel(path.hours[0], day.date)} to ${targetLabel(path.hours[path.hours.length - 1], day.date)}.`,
     })
   })
   return events

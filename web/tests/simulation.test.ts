@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildChartRows, buildEvents, getFrame, shiftDate, targetLabel, VARIABLES } from '../src/simulation.ts'
+import { buildChartRows, buildEvents, displayRange, displayValue, getFrame, hourStates, largestMiss, shiftDate, targetLabel, VARIABLES } from '../src/simulation.ts'
 import type { Day } from '../src/simulation.ts'
 
 const day = '2024-12-04'
@@ -66,4 +66,26 @@ test('a neutral day and missing measurements have no fabricated series or alert 
   assert.equal(shiftDate('2024-03-01', -1), '2024-02-29')
   assert.equal(shiftDate('', 1), null)
   assert.equal(shiftDate('9999-12-31', 1), null)
+})
+
+test('an hour with no readings is reported instead of skipped', () => {
+  const gap = structuredClone(example)
+  for (const key of VARIABLES) Object.assign(gap.hours[1].vars[key], { actual: null, in_bounds: null })
+  const events = buildEvents(gap, getFrame(gap, 1))
+  assert.equal(events.at(-1)?.title, 'No readings received')
+  assert.equal(events.at(-1)?.missing, true)
+  assert.deepEqual(hourStates(gap, getFrame(gap, 1)), ['missing', 'missing', 'ahead', 'ahead'])
+})
+
+test('display values stay physically possible', () => {
+  assert.deepEqual(displayRange('wind', [-7.1, 15.9]), [0, 15.9])
+  assert.equal(displayValue('rh', 104.8), 100)
+  assert.equal(displayValue('temp', -5), -5)
+})
+
+test('the error range opens from the reading the update started from', () => {
+  const rows = buildChartRows(example, getFrame(example, 2), 'wind', [1, 2, 3, 4, 5, 6])
+  assert.deepEqual(rows.find(row => row.time === alert)?.range, [35, 35])
+  assert.deepEqual(rows.find(row => row.time === end)?.range, [35, 37])
+  assert.equal(largestMiss(example, example.hours[2])?.variable, 'wind')
 })
