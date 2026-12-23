@@ -19,11 +19,18 @@ If the model artifact is missing, restore `artifacts/radar_mlp.pt` from the chec
 
 ## Use the dashboard
 
-- **Historical date** loads a day and starts playback at 08:00 Eastern. Use the adjacent buttons to move one day at a time. **Demo day** returns to December 4, 2024. July 15, 2024 is an example without a confirmed alert.
-- **Simulation timeline** offers play, pause, single-hour steps in either direction, reset, a time slider, and three speeds. Playback reveals observations, alerts, and model issuances through the selected hour. Dragging the slider backward also hides that later information.
-- **Environmental measurements** shows each variable’s observation, baseline, difference, and rule status. When a previous model issuance predicted the selected hour, the card includes that prediction and its issue time. Select a card to change the chart, then hover over or focus the chart to explore hourly values.
-- **Forecast deviation detected** identifies the first confirmed alert and its triggering variables. **Jump to alert** becomes available when the alert is reached, and activity log entries jump to their event hour.
-- **Neural forecast updates** shows all six targets from the latest issuance available at the selected hour. The chart and table carry the model horizon past 20:00 when applicable. Baseline comparisons are available for targets through 20:00.
+- **Historical date** loads a day and starts playback at 08:00 Eastern. Use the adjacent buttons to move one day at a time. **Demo day** returns to December 4, 2024. July 15, 2024 has no confirmed alert, January 9, 2024 goes outside the model's training range, and December 16, 2024 has missing readings.
+- **Status panel** says in one line whether the morning forecast still holds, how many hours old it is, and whether every reading arrived. Each arc segment is one hour. Hours outside bounds are taller and gold.
+- **Simulation timeline** offers play, pause, single-hour steps in either direction, reset, a time slider, and three speeds. Playback reveals observations, alerts, and model updates through the selected hour. Dragging the slider backward also hides that later information.
+- **Alert panel** shows the first confirmed alert and its triggering variables, a possible deviation that is not confirmed yet, or missing readings. **Jump to alert** becomes available when the alert is reached.
+- **Environmental measurements** shows each variable's reading, morning forecast, difference, and rule status. When an earlier update predicted the selected hour, the card includes that prediction. Select a card to change the chart.
+- **Forecast comparison** charts the selected variable. Hover, or focus the chart and use the arrow keys, to read hourly values. **Show as table** gives the same data as text.
+- **Activity log** lists events newest first. Select an entry to go to its hour.
+- **Neural forecast updates** shows the latest update for the next six hours with its average miss (±) at each hour. A caution appears when current readings are outside the 2023 training range.
+
+The average-miss and training-range values are in `web/src/modelError.json`. After retraining the model, regenerate them with `.venv/bin/python scripts/export_model_error.py`.
+
+The interface targets WCAG 2.2 AA. Gold is reserved for items that need attention and always appears with an icon, shape, or label.
 
 ## Science and limitations
 

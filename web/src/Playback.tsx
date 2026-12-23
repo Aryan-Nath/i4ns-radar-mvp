@@ -40,11 +40,11 @@ export function Playback({ day, frame, playback }: {
   const time = hourLabel(frame.current.hour)
 
   return (
-    <section className="panel playback" aria-labelledby="playback-heading">
+    <section id="timeline" className="panel playback" aria-labelledby="playback-heading">
       <div className="panel-heading playback-heading">
         <div>
           <h2 id="playback-heading">Simulation timeline</h2>
-          <p>Replay hourly observations in Eastern time.</p>
+          <p>Replay the day hour by hour, in Eastern time.</p>
         </div>
         <div className="playback-clock">
           <time>{time}</time><span>{index === max ? 'End of day' : 'Simulation time'}</span>
@@ -65,23 +65,23 @@ export function Playback({ day, frame, playback }: {
       <div className="playback-controls">
         <div className="button-group">
           <button className="button primary play" onClick={toggle} disabled={max === 0}>
-            {playing ? <Pause size={16} /> : <Play size={16} />}
+            {playing ? <Pause size={17} aria-hidden="true" /> : <Play size={17} aria-hidden="true" />}
             {playing ? 'Pause' : 'Play'}
           </button>
           <button className="button icon-button" title="Step backward" aria-label="Step backward" disabled={index === 0} onClick={() => select(index - 1)}>
-            <SkipBack size={16} />
+            <SkipBack size={17} aria-hidden="true" />
           </button>
           <button className="button icon-button" title="Step forward" aria-label="Step forward" disabled={index === max} onClick={() => select(index + 1)}>
-            <SkipForward size={16} />
+            <SkipForward size={17} aria-hidden="true" />
           </button>
           <button className="button reset" onClick={() => select(0)}>
-            <RotateCcw size={15} /> Reset
+            <RotateCcw size={17} aria-hidden="true" /> Reset
           </button>
         </div>
         <div className="button-group">
           {alertIndex >= 0 && <button className="button alert-link" onClick={() => select(alertIndex)}>Jump to alert</button>}
           <label className="speed">Speed
-            <select aria-label="Playback speed" value={speed} onChange={event => setSpeed(Number(event.target.value))}>
+            <select value={speed} onChange={event => setSpeed(Number(event.target.value))}>
               <option value={1}>1×</option><option value={2}>2×</option><option value={4}>4×</option>
             </select>
           </label>
